@@ -69,9 +69,12 @@ export function balanceEntriesOf(balance: PlatformBalance | null | undefined): P
   return balance.balances.slice().sort((left, right) => rankOf(left) - rankOf(right))
 }
 
-let cached: PlatformBalances | null = null
-let refreshing: Promise<void> | null = null
-const landingCallbacks = new Set<(value: PlatformBalances) => void>()
+interface BalanceCache {
+  cached?: PlatformBalances
+  listeners?: Set<(value: PlatformBalances) => void>
+}
+
+let cache: BalanceCache = {}
 
 let storage: StorageFace | null | undefined
 
@@ -115,24 +118,26 @@ async function readRoute(): Promise<PlatformBalances | null> {
 }
 
 export function readPlatformBalances(onRefresh: (value: PlatformBalances) => void): PlatformBalances | null {
-  landingCallbacks.add(onRefresh)
-  refreshing ??= (async () => {
-    const value = await readRoute()
-    if (value === null) return
-    cached = value
-    rememberBalances(value)
-    for (const waiter of landingCallbacks) waiter(value)
-  })().finally(() => {
-    refreshing = null
-    landingCallbacks.clear()
-  })
-  return cached ?? storedBalances()
+  const owner = cache
+  if (owner.listeners !== undefined) owner.listeners.add(onRefresh)
+  else {
+    const listeners = (owner.listeners = new Set([onRefresh]))
+    void readRoute().then(value => {
+      owner.listeners = undefined
+      if (value === null || owner !== cache) return
+      owner.cached = value
+      rememberBalances(value)
+      for (const waiter of listeners) {
+        if (owner !== cache) break
+        waiter(value)
+      }
+    })
+  }
+  return owner.cached ?? storedBalances()
 }
 
 export function resetPlatformBalances(): void {
-  cached = null
-  refreshing = null
-  landingCallbacks.clear()
+  cache = {}
   try {
     storageFn()?.removeItem(STORAGE_KEY)
   } catch {}

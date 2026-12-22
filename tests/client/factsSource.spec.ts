@@ -210,6 +210,38 @@ describe('factsSource', () => {
       store.release()
     })
 
+    test('a wider window requested during a narrower read wins at the same revision', async () => {
+      let release!: () => void
+      const gate = new Promise<void>(resolve => {
+        release = resolve
+      })
+      const tails: number[] = []
+      const store = storeOf(
+        async () => core(4),
+        async (_part, window) => {
+          const { eventsTail } = window as { eventsTail: number }
+          tails.push(eventsTail)
+          if (eventsTail === 1) await gate
+          return { rev: 4, parts: { events: Array.from({ length: eventsTail }, (_, i) => ({ seq: i + 1 })) } }
+        },
+      )
+      const off = store.subscribe(() => {})
+      try {
+        store.request(4)
+        await until(() => store.hasPayload, 'the core never landed')
+        store.ensurePart('events', { eventsTail: 1 })
+        store.ensurePart('events', { eventsTail: 8 })
+        assert.deepEqual(tails, [1])
+        release()
+        await new Promise(resolve => setImmediate(resolve))
+        assert.deepEqual(tails, [1, 8])
+        assert.equal(store.getSnapshot().detail?.events.length, 8)
+      } finally {
+        off()
+        store.release()
+      }
+    })
+
     test('a changed window invalidates the fetched part; an unchanged one replays', async () => {
       const windows: unknown[] = []
       const store = storeOf(

@@ -5,10 +5,10 @@ import { trimRetentionMap } from './retention'
 import { postRouteQuietly } from './route'
 import { asRecord, openResourceVia, type AttachmentLocator, type AttachmentOpener, type ClientCtx } from './services'
 
-const paths = new Map<string, string>()
+let paths = new Map<string, string>()
 
 export function clearAttachmentPaths(): void {
-  paths.clear()
+  paths = new Map()
 }
 
 export function pathOfValue(value: unknown): string | null {
@@ -18,14 +18,16 @@ export function pathOfValue(value: unknown): string | null {
 
 export function makeAttachmentLocator(sessionId: string | undefined): AttachmentLocator | undefined {
   if (typeof sessionId !== 'string' || sessionId === '') return undefined
+  const prefix = `${String(sessionId.length)}:${sessionId}`
   return async (attachment: AttachmentRef) => {
-    const key = attachment.attachmentId
-    const cached = paths.get(key)
+    const owner = paths
+    const key = prefix + attachment.attachmentId
+    const cached = owner.get(key)
     if (cached !== undefined) return cached
-    const path = await postRouteQuietly(ATTACHMENT_ROUTE, { sessionId, attachmentId: key }, pathOfValue)
-    if (path === null) return null
-    paths.set(key, path)
-    trimRetentionMap(paths, 'attachmentPaths')
+    const path = await postRouteQuietly(ATTACHMENT_ROUTE, { sessionId, attachmentId: attachment.attachmentId }, pathOfValue)
+    if (path === null || paths !== owner) return null
+    owner.set(key, path)
+    trimRetentionMap(owner, 'attachmentPaths')
     return path
   }
 }

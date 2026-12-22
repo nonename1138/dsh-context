@@ -36,36 +36,32 @@ function versionOf(value: unknown): VersionRead | null {
   }
 }
 
-let cached: { at: number; read: VersionRead | null } | null = null
-let inflight: Promise<VersionRead | null> | null = null
+interface VersionCache {
+  cached?: { at: number; read: VersionRead | null }
+  inflight?: Promise<VersionRead | null>
+}
+
+let cache: VersionCache = {}
 
 function ttlOf(read: VersionRead | null): number {
   return read?.ready === true ? CACHE_TTL_MS : RETRY_MS
 }
 
 export async function readVersion(): Promise<VersionRead | null> {
-  if (cached !== null && Date.now() - cached.at < ttlOf(cached.read)) return cached.read
-  if (inflight !== null) return inflight
-  inflight = postRoute(VERSION_ROUTE, {}, versionOf, { label: 'version' })
-    .then(
-      read => {
-        cached = { at: Date.now(), read }
-        return read
-      },
-      () => {
-        cached = { at: Date.now(), read: null }
-        return null
-      },
-    )
-    .finally(() => {
-      inflight = null
-    })
-  return inflight
+  const owner = cache
+  const cached = owner.cached
+  if (cached !== undefined && Date.now() - cached.at < ttlOf(cached.read)) return cached.read
+  if (owner.inflight !== undefined) return owner.inflight
+  const settle = (read: VersionRead | null): VersionRead | null => {
+    owner.cached = { at: Date.now(), read }
+    owner.inflight = undefined
+    return read
+  }
+  return (owner.inflight = postRoute(VERSION_ROUTE, {}, versionOf, { label: 'version' }).then(settle, () => settle(null)))
 }
 
 export function resetVersionSource(): void {
-  cached = null
-  inflight = null
+  cache = {}
 }
 
 export function useNewerVersion(): string | null {

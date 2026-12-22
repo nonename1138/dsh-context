@@ -466,7 +466,7 @@ export class DetailStore {
     const prev = this.wantedParts.get(part)
     const same = prev !== undefined && sameWindow(prev, window)
     if (same && this.partRev.get(part) === this.acceptedRev) return
-    this.wantedParts.set(part, window)
+    if (!same) this.wantedParts.set(part, { ...window })
     if (prev !== undefined && !same) this.partRev.delete(part)
     this.ensureCollectionsFor(part)
     this.fetchWantedParts()
@@ -698,11 +698,12 @@ export class DetailStore {
     }
     const generation = this.generation
     const rev = this.acceptedRev
+    const current = (): boolean => this.acceptedRev === rev && this.wantedParts.get(part) === window
     this.inflightParts.add(part)
     this.emit()
     try {
       const read = await facts.part(part, window)
-      if (generation !== this.generation || this.acceptedRev !== rev) return
+      if (generation !== this.generation || !current()) return
       if (this.isPartComplete(part)) {
         this.partRev.set(part, this.acceptedRev)
         return
@@ -738,11 +739,13 @@ export class DetailStore {
       this.clearPartRetry(part)
       this.onResize?.()
     } catch {
-      if (generation === this.generation && this.acceptedRev === rev) this.schedulePartRetry(part)
+      if (generation === this.generation && current()) this.schedulePartRetry(part)
     } finally {
-      this.inflightParts.delete(part)
-      if (generation === this.generation && this.acceptedRev !== rev) this.fetchWantedParts()
-      this.emit()
+      if (generation === this.generation) {
+        this.inflightParts.delete(part)
+        if (!current()) this.fetchWantedParts()
+        this.emit()
+      }
     }
   }
 
