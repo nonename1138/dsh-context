@@ -65,7 +65,7 @@ export function startOfRecentRange(range: DefaultOverviewRange, now: number): nu
 }
 
 export function shiftMonthKey(month: string, delta: number): string | null {
-  if (!MONTH_KEY_RE.test(month)) return null
+  if (!MONTH_KEY_RE.test(month) || !Number.isSafeInteger(delta)) return null
   const year = Number(month.slice(0, 4))
   const index = Number(month.slice(5, 7))
   if (index < 1 || index > 12) return null
@@ -76,23 +76,19 @@ export function shiftMonthKey(month: string, delta: number): string | null {
 }
 
 export function monthGridOf(month: string): (string | null)[][] | null {
-  const first = `${month}-01`
-  const lead = weekdayOf(first)
-  if (lead === null) return null
+  const date = dateOfDayKey(`${month}-01`)
+  if (date === null) return null
+  if (date.getFullYear() < 1970) return [Array<string | null>(7).fill(null)]
+  const firstColumn = date.getDay()
+  const index = date.getMonth()
   const weeks: (string | null)[][] = []
-  let week: (string | null)[] = []
-  for (let i = 0; i < lead; i++) week.push(null)
-  for (let day = 0; ; day++) {
-    const key = shiftDayKey(first, day)
-    if (key === null || key.slice(0, 7) !== month) {
-      while (week.length < 7) week.push(null)
-      weeks.push(week)
-      return weeks
-    }
-    week.push(key)
-    if (week.length === 7) {
-      weeks.push(week)
-      week = []
-    }
+  while (date.getMonth() === index) {
+    const day = date.getDate()
+    const cell = firstColumn + day - 1
+    const week = (weeks[Math.floor(cell / 7)] ??= Array<string | null>(7).fill(null))
+    week[cell % 7] = `${month}-${String(day).padStart(2, '0')}`
+    date.setDate(day + 1)
   }
+  if (weeks[weeks.length - 1][6] !== null) weeks.push(Array<string | null>(7).fill(null))
+  return weeks
 }
