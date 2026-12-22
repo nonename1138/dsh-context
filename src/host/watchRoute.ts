@@ -1,8 +1,9 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { WATCH_ROUTE as WATCH_PATH } from '../shared/apiRoutes'
 import { failure, mountPostRoute, readBody, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const WATCH_ROUTE = '/api/dsh-context/watch'
+export const WATCH_ROUTE = `/${WATCH_PATH}` as const
 
 export interface ShadowWatchFace {
   watch(id: string): void

@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { SNAPSHOT_ROUTE as SNAPSHOT_PATH } from '../shared/apiRoutes'
 import type { BackfillHandle } from './backfill'
 import { withCost, type CostSource } from './cost'
 import { cachedFaceOf, type ListRecordLike, type SessionQueryFace, type SnapshotProjectionsFace } from './faces'
@@ -7,7 +8,7 @@ import { corpusRevisionOf, revisionOf, type HostSession } from './overviewCorpus
 import { failure, mountPostRoute, readBody, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const SNAPSHOT_ROUTE = '/api/dsh-context/snapshot'
+export const SNAPSHOT_ROUTE = `/${SNAPSHOT_PATH}` as const
 
 export const SNAPSHOT_IDS_MAX = 256
 
@@ -93,8 +94,15 @@ function wantedIdsOf(body: Record<string, unknown>): Set<string> | null | undefi
   return wanted.size > 0 ? wanted : undefined
 }
 
+function sameScope(a: ReadonlySet<string> | undefined, b: ReadonlySet<string> | undefined): boolean {
+  if (a === b) return true
+  if (a === undefined || b === undefined || a.size !== b.size) return false
+  for (const id of a) if (!b.has(id)) return false
+  return true
+}
+
 export function watchSnapshotRoute(ctx: Context, backfill?: BackfillHandle, ownCache?: OverviewCache, cost?: CostSource): void {
-  let servedRequests: { revision: string; keys: Set<string> } | null = null
+  let lastServed: { revision: string; ids: ReadonlySet<string> | undefined } | null = null
   mountPostRoute({
     ctx,
     deps: ['connection', 'sessionQuery', 'sessions', 'sessionProjectionCache', 'sessionProjections'],
@@ -118,7 +126,6 @@ export function watchSnapshotRoute(ctx: Context, backfill?: BackfillHandle, ownC
         const wanted = body === undefined ? undefined : wantedIdsOf(body)
         if (wanted === null) return failure('dsh-context/bad-request', `at most ${String(SNAPSHOT_IDS_MAX)} ids per request`)
         const requestedRevision = typeof body?.revision === 'string' && body.revision !== '' ? body.revision : undefined
-        const servedKey = wanted === undefined ? 'all' : [...wanted].sort().join('\u0000')
         try {
           const records = await listSessions()
           if (!Array.isArray(records)) return reply({ ok: true, value: {} })
@@ -143,7 +150,7 @@ export function watchSnapshotRoute(ctx: Context, backfill?: BackfillHandle, ownC
           const baseRevision = corpusRevisionOf(records, getSession, backfill?.version() ?? 0)
           const pricingKey = cost === undefined ? '' : cost.ready() ? `ready${cost.version?.() ?? 0}` : 'cold'
           const revision = revisionOf([baseRevision, sourceKey, pricingKey])
-          if (requestedRevision !== undefined && requestedRevision === revision && servedRequests?.revision === revision && servedRequests.keys.has(servedKey))
+          if (requestedRevision !== undefined && requestedRevision === revision && lastServed?.revision === revision && sameScope(lastServed.ids, wanted))
             return reply({ ok: true, value: {}, revision, unchanged: true })
           const values: Record<string, Record<string, unknown>> = {}
           for (const record of records as (ListRecordLike | null)[]) {
@@ -171,7 +178,7 @@ export function watchSnapshotRoute(ctx: Context, backfill?: BackfillHandle, ownC
             if (served.contextActivity !== undefined) picked.contextActivity = served.contextActivity
             if (Object.keys(picked).length > 0) values[id] = picked
           }
-          servedRequests = { revision, keys: new Set([servedKey]) }
+          lastServed = { revision, ids: wanted }
           return reply({ ok: true, value: values, revision })
         } catch (err) {
           return failure('gateway/internal', err instanceof Error ? err.message : String(err))

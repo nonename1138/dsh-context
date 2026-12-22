@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { HEADS_ROUTE as HEADS_PATH, HEAD_BATCH_SIZE } from '../shared/apiRoutes'
 import { type ColdReadGate, makeColdReadGate } from './coldRead'
 import { resolveBounds, type FoldBounds } from './config'
 import { withCost, type CostSource } from './cost'
@@ -10,9 +11,7 @@ import type { HostSession } from './overviewCorpus'
 import { failure, leaseOf, mountPostRoute, observeOf, readBody, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const HEADS_ROUTE = '/api/dsh-context/heads'
-
-const MAX_HEAD_IDS = 64
+export const HEADS_ROUTE = `/${HEADS_PATH}` as const
 
 const HEAD_KEYS = new Set<string>(['contextTimeline'])
 
@@ -25,7 +24,7 @@ function wantedIdsOf(body: unknown): string[] {
     if (typeof entry !== 'string' || entry === '' || seen.has(entry)) continue
     seen.add(entry)
     ids.push(entry)
-    if (ids.length >= MAX_HEAD_IDS) break
+    if (ids.length >= HEAD_BATCH_SIZE) break
   }
   return ids
 }

@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { HEAD_BATCH_SIZE } from '../shared/apiRoutes'
 import type { ContextTimeline } from '../shared/types'
 import type { SessionsFaceLike } from './agentTree'
 import { DETAIL_ROUTE, HEADS_ROUTE } from './apiRoutes'
@@ -50,8 +51,6 @@ export async function readHeads(heads: AgentHeads, ids: readonly string[]): Prom
   if (failure !== undefined) throw new Error(failure instanceof Error ? failure.message : 'heads read failed')
   return result
 }
-
-const HEAD_BATCH_SIZE = 64
 
 const HEAD_DETAIL_FALLBACK_MAX = 64
 

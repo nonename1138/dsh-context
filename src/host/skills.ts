@@ -1,11 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { SKILLS_ROUTE as SKILLS_PATH } from '../shared/apiRoutes'
 import { stringOf } from '../shared/decode'
 import type { SkillInfo } from '../shared/types'
 import { makeColdReadGate, type ColdReadGate } from './coldRead'
 import { mountPostRoute, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const SKILLS_ROUTE = '/api/dsh-context/skills'
+export const SKILLS_ROUTE = `/${SKILLS_PATH}` as const
 
 const MAX_SKILLS = 500
 

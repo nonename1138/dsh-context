@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { COMMANDS_ROUTE as COMMANDS_PATH } from '../shared/apiRoutes'
 import type { CommandPage } from '../shared/types'
 import { type ColdReadGate, makeColdReadGate } from './coldRead'
 import type { FoldBounds } from './config'
@@ -9,7 +10,7 @@ import { serveCommand } from './foldWire'
 import { failure, leaseOf, mountPostRoute, observeOf, readBody, reply, revisionOf } from './postRoute'
 import { serviceIdentityOf } from './serviceIdentity'
 
-export const COMMANDS_ROUTE = '/api/dsh-context/commands'
+export const COMMANDS_ROUTE = `/${COMMANDS_PATH}` as const
 
 const PAGE_LIMIT = 400
 const PAGE_LIMIT_MAX = 1_000

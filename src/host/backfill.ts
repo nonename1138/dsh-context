@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
+import { BACKFILL_ROUTE as BACKFILL_PATH } from '../shared/apiRoutes'
 import type { BackfillCoverage, BackfillSessionIssue } from '../shared/types'
 import { type ColdReadGate, makeColdReadGate } from './coldRead'
 import type { Config } from './config'
@@ -12,7 +13,7 @@ import { headerFactsOf, materializedSessionOf, revisionOf } from './overviewCorp
 import { mountPostRoute, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const BACKFILL_ROUTE = '/api/dsh-context/backfill'
+export const BACKFILL_ROUTE = `/${BACKFILL_PATH}` as const
 
 export interface FoldedSessions {
   version: number

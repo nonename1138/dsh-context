@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { OVERVIEW_ROUTE as OVERVIEW_PATH } from '../shared/apiRoutes'
 import { DAY_KEY_RE, dayKeyOf } from '../shared/days'
 import type { BackfillCoverage, OverviewCoverage, OverviewPage, OverviewPart, OverviewPick, OverviewRange, OverviewScope, OverviewSort, OverviewTallyField, OverviewValue } from '../shared/types'
 import type { BackfillHandle } from './backfill'
@@ -12,7 +13,7 @@ import { makeScanWindow, type ScanResult } from './overviewScan'
 import { failure, mountPostRoute, readBody, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const OVERVIEW_ROUTE = '/api/dsh-context/overview'
+export const OVERVIEW_ROUTE = `/${OVERVIEW_PATH}` as const
 
 const MAX_QUERY_CHARS = 500
 

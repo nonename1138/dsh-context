@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { HISTORY_ROUTE as HISTORY_PATH } from '../shared/apiRoutes'
 import { milestoneKindOf } from '../shared/milestones'
 import { HISTORY_PARTS, type HistoryPage, type HistoryPart, type HistoryRow } from '../shared/types'
 import { makeColdReadGate, type ColdReadGate } from './coldRead'
@@ -13,7 +14,7 @@ import { failure, leaseOf, mountPostRoute, observeOf, readBody, reply, revisionO
 import { asRecord } from './record'
 import { serviceIdentityOf } from './serviceIdentity'
 
-export const HISTORY_ROUTE = '/api/dsh-context/history'
+export const HISTORY_ROUTE = `/${HISTORY_PATH}` as const
 
 const PART_SET = new Set<HistoryPart>(HISTORY_PARTS)
 const PAGE_LIMIT_MAX = 1_000

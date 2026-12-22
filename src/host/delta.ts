@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { DELTA_ROUTE as DELTA_PATH } from '../shared/apiRoutes'
 import { assemble, type AssembleSource } from '../shared/assemble'
 import { contextDeltaOf, type ContextDelta } from '../shared/delta'
 import { incrementOf } from '../shared/increment'
@@ -13,7 +14,7 @@ import { headerRecordsOf, type HeadersState } from './headers'
 import { mountPostRoute, failure, readBody, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const DELTA_ROUTE = '/api/dsh-context/delta'
+export const DELTA_ROUTE = `/${DELTA_PATH}` as const
 
 interface DeltaRequest {
   seq: number | null

@@ -1,11 +1,12 @@
 import { homedir } from 'node:os'
 import type { Context } from '@deepseek-ai/cordis'
+import { RECOM_ROUTE as RECOM_PATH } from '../shared/apiRoutes'
 import { DEFAULT_RECOM, RECOM_CDN_URL, RECOM_DATA_URL, recomsOfPayload, type Recom, type RecomsRead } from '../shared/recoms'
 import { mountPostRoute, reply } from './postRoute'
 import { asRecord } from './record'
 import { NODE_FILE_IO, storagePathOf, type FileIo } from './storage'
 
-export const RECOM_ROUTE = '/api/dsh-context/recom'
+export const RECOM_ROUTE = `/${RECOM_PATH}` as const
 
 export const RECOM_TTL_MS = 60 * 60 * 1000
 

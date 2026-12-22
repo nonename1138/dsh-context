@@ -1,9 +1,10 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { VERSION_ROUTE as VERSION_PATH } from '../shared/apiRoutes'
 import { isNewerRelease } from '../shared/version'
 import type { CatalogService } from './catalog'
 import { failure, mountPostRoute, reply } from './postRoute'
 
-export const VERSION_ROUTE = '/api/dsh-context/version'
+export const VERSION_ROUTE = `/${VERSION_PATH}` as const
 
 export function watchVersionChannel(ctx: Context, catalog: CatalogService): void {
   mountPostRoute({

@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { FACTS_ROUTE as FACTS_PATH } from '../shared/apiRoutes'
 import { BRIEF_TEXT_MAX, briefNodesOf, briefOf, turnStartOf, type BriefNodeFacts, type BriefRowFacts } from '../shared/brief'
 import type { RecentFacts, SurfaceNode, SurfaceNodeWindow } from '../shared/types'
 import { type ColdReadGate } from './coldRead'
@@ -12,7 +13,7 @@ import { buildTimelineHead, eventsOf, requestRowsOf, serveCommand, tailOf } from
 import { failure, mountPostRoute, readBody, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const FACTS_ROUTE = '/api/dsh-context/facts'
+export const FACTS_ROUTE = `/${FACTS_PATH}` as const
 
 const KERNEL_KEYS = ['sessionStats', 'tokenUsage', 'contextBreakdown'] as const
 

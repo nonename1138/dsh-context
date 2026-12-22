@@ -1,10 +1,11 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { BALANCE_ROUTE as BALANCE_PATH } from '../shared/apiRoutes'
 import { amountOf } from '../shared/decode'
 import type { PlatformBalance, PlatformBalanceEntry } from '../shared/types'
 import { mountPostRoute, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const BALANCE_ROUTE = '/api/dsh-context/balance'
+export const BALANCE_ROUTE = `/${BALANCE_PATH}` as const
 
 const DEEPSEEK_PROVIDER = 'deepseek-official'
 

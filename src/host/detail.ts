@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { DETAIL_ROUTE as DETAIL_PATH } from '../shared/apiRoutes'
 import type { ContextTimelineDetail, Snapshot } from '../shared/types'
 import { type ColdReadGate, makeColdReadGate } from './coldRead'
 import type { FoldBounds } from './config'
@@ -11,7 +12,7 @@ import { failure, leaseOf, mountPostRoute, observeOf, readBody, reply, revisionO
 import { asRecord } from './record'
 import { serviceIdentityOf } from './serviceIdentity'
 
-export const DETAIL_ROUTE = '/api/dsh-context/detail'
+export const DETAIL_ROUTE = `/${DETAIL_PATH}` as const
 
 const PAYLOAD_CACHE_MAX = 4
 

@@ -1,12 +1,13 @@
 import { copyFile, link, mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import { ATTACHMENT_ROUTE as ATTACHMENT_PATH } from '../shared/apiRoutes'
 import { attachmentOf, isImageName, leafNameOf, type AttachmentRef } from '../shared/attachment'
 import { type ColdReadGate, makeColdReadGate } from './coldRead'
 import { failure, leaseOf, mountPostRoute, observeOf, readBody, reply } from './postRoute'
 import { asRecord } from './record'
 
-export const ATTACHMENT_ROUTE = '/api/dsh-context/attachment'
+export const ATTACHMENT_ROUTE = `/${ATTACHMENT_PATH}` as const
 
 export const PREVIEWS_TTL_MS = 7 * 24 * 60 * 60 * 1000
 

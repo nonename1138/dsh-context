@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { FLEET_ROUTE as FLEET_PATH } from '../shared/apiRoutes'
 import type {
   FleetBatchRequest,
   FleetBatchValue,
@@ -17,7 +18,7 @@ import { failure, leaseOf, mountPostRoute, observeOf, readBody, reply, revisionO
 import { asRecord } from './record'
 import { serviceIdentityOf } from './serviceIdentity'
 
-export const FLEET_ROUTE = '/api/dsh-context/fleet'
+export const FLEET_ROUTE = `/${FLEET_PATH}` as const
 
 const MESSAGES_MAX = 80
 const MESSAGE_TEXT_MAX = 400
