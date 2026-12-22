@@ -265,6 +265,12 @@ describe('categories', () => {
   })
 
   describe('officialParts', () => {
+    test('a partial host breakdown with no system row preserves the folded system tokens', () => {
+      const folded = current({ system: 19, tools: 3, user: 7, total: 29 })
+      const incoming = { toolsTokens: 8, messageTokens: 7 } as ContextBreakdown
+      assert.deepEqual(values(officialParts(folded, incoming)), { system: 19, tools: 8, user: 7, inject: 0, skill: 0, assistant: 0, tool: 0 })
+    })
+
     test('without a breakdown the fold sums serve as-is; a breakdown supplies system/tools/messages, falling back per field', () => {
       const cur = current({ system: 5, tools: 7, user: 10, assistant: 30, tool: 60, total: 112 })
       assert.deepEqual(values(officialParts(cur, null)), { system: 5, tools: 7, user: 10, inject: 0, skill: 0, assistant: 30, tool: 60 })
@@ -274,13 +280,18 @@ describe('categories', () => {
       assert.deepEqual(values(delivered), { system: 100, tools: 200, user: 10, inject: 0, skill: 0, assistant: 10, tool: 0 })
     })
 
-    test('rounding residue lands on the largest category, a negative residue clamps to zero, and an empty surface yields zero message shares', () => {
+    test('rounding residue lands on the largest category, an overshoot cannot spend more than the budget, and an empty surface yields zero message shares', () => {
       const residue = officialParts(current({ tools: 2, user: 33, assistant: 33, tool: 34, total: 102 }), { systemTokens: 0, toolsTokens: 0, messageTokens: 10 })
       assert.deepEqual(values(residue), { system: 0, tools: 0, user: 3, inject: 0, skill: 0, assistant: 3, tool: 4 })
       const clamped = officialParts(current({ user: 25, inject: 25, assistant: 25, tool: 25, total: 100 }), { systemTokens: 0, toolsTokens: 0, messageTokens: 2 })
-      assert.deepEqual(values(clamped), { system: 0, tools: 0, user: 0, inject: 1, skill: 0, assistant: 1, tool: 1 })
+      assert.deepEqual(values(clamped), { system: 0, tools: 0, user: 0, inject: 0, skill: 0, assistant: 1, tool: 1 })
       const empty = officialParts(current(), { systemTokens: 1, toolsTokens: 2, messageTokens: 100 })
       assert.deepEqual(values(empty), { system: 1, tools: 2, user: 0, inject: 0, skill: 0, assistant: 0, tool: 0 })
+    })
+
+    test('a previously balanced floating-point half-share keeps its published category order', () => {
+      const split = officialParts(current({ user: 11, tool: 11 }), { systemTokens: 0, toolsTokens: 0, messageTokens: 15 })
+      assert.deepEqual(values(split), { system: 0, tools: 0, user: 7, inject: 0, skill: 0, assistant: 0, tool: 8 })
     })
 
     test('a larger fold system price shifts the difference out of the message shares; the remainder clamps at zero', () => {
@@ -302,6 +313,35 @@ describe('categories', () => {
         { key: 'k', color: '#000', value: 0, raw: 0 },
         { key: 'k', color: '#000', value: 0, raw: 0 },
       ])
+    })
+
+    test('rounding cannot create or lose tokens across official, anchored or billed views', () => {
+      for (let encoded = 1; encoded < 3 ** 5; encoded++) {
+        const weights = Array.from({ length: 5 }, (_, i) => Math.floor(encoded / 3 ** i) % 3)
+        const [user, inject, skill, assistant, tool] = weights
+        const cur = current({ user, inject, skill, assistant, tool })
+        const parts = weights.map(weight => part(weight))
+        for (let target = 1; target <= 11; target++) {
+          const projected = anchoredParts(parts, target)
+          const official = officialParts(cur, { systemTokens: 0, toolsTokens: 0, messageTokens: target })
+          const billed = billedParts(cur, null, { uncachedInputTokens: target, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 })
+          for (const shares of [projected, official, billed]) {
+            assert.equal(
+              shares.reduce((sum, p) => sum + p.value, 0),
+              target,
+            )
+            assert.ok(shares.every(p => Number.isInteger(p.value) && p.value >= 0))
+          }
+          assert.deepEqual(
+            projected.map(p => p.raw),
+            weights,
+          )
+        }
+        assert.deepEqual(
+          parts,
+          weights.map(weight => part(weight)),
+        )
+      }
     })
 
     test('a target equal to the raw total rewrites value to raw; otherwise values scale by the raw ratios', () => {

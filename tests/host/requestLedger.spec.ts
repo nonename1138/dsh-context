@@ -97,6 +97,22 @@ describe('requestLedger token days', () => {
     assert.deepEqual(balanceTokenTotals({ system: 1 }, 0), {})
   })
 
+  test('excess budgets preserve category priority without mutating the source', () => {
+    const totals = { system: 3, tools: 1, user: 2, unattributed: 3 }
+    for (let target = 0; target < 9; target++) {
+      const out = balanceTokenTotals(totals, target)
+      assert.equal(
+        Object.values(out).reduce((sum, n) => sum + n, 0),
+        target,
+      )
+      assert.deepEqual(
+        Object.values(out),
+        [3, 1, 2, 3].map((count, i, all) => Math.min(count, Math.max(0, target - all.slice(0, i).reduce((sum, n) => sum + n, 0)))).filter(n => n > 0),
+      )
+      assert.deepEqual(totals, { system: 3, tools: 1, user: 2, unattributed: 3 })
+    }
+  })
+
   test('token totals and day sums skip non-positive and unadmitted entries', () => {
     const target: TokenPartTotals = {}
     assert.equal(addTokenTotals(target, { system: 2, tools: 0, user: 3 }), target)

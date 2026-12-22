@@ -71,29 +71,20 @@ export function tokenTotalsOf(parts: readonly KeyedTokenValue[]): TokenPartTotal
 export function balanceTokenTotals(totals: TokenPartTotals, target: number): TokenPartTotals {
   let current = 0
   for (const key of TOKEN_PART_KEYS) current += totals[key] ?? 0
-  let delta = target - current
+  const delta = target - current
   if (delta > 0) {
     totals.unattributed = (totals.unattributed ?? 0) + delta
     return totals
   }
   if (delta === 0) return totals
-  const next: TokenPartTotals = {}
-  for (const key of TOKEN_PART_KEYS) {
-    const value = totals[key] ?? 0
-    if (value > 0) next[key] = value
-  }
-  for (let index = TOKEN_PART_KEYS.length - 1; index >= 0 && delta < 0; index--) {
-    const key = TOKEN_PART_KEYS[index]
-    const value = next[key] ?? 0
-    if (value <= 0) continue
-    const take = Math.min(value, -delta)
-    next[key] = value - take
-    delta += take
-  }
   const balanced: TokenPartTotals = {}
+  let remaining = target
   for (const key of TOKEN_PART_KEYS) {
-    const value = next[key] ?? 0
-    if (value > 0) balanced[key] = value
+    const value = Math.min(remaining, totals[key] ?? 0)
+    if (value > 0) {
+      balanced[key] = value
+      remaining -= value
+    }
   }
   return balanced
 }

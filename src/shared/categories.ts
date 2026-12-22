@@ -9,46 +9,75 @@ export interface PartsPart {
   group?: string
 }
 
-export const CATS: { key: Category | 'system' | 'tools'; color: string }[] = [
+const HEADER_CATS = [
   { key: 'system', color: 'var(--color-indigo-500)' },
   { key: 'tools', color: 'var(--color-amber-500)' },
-  { key: 'user', color: 'var(--color-green-500)' },
-  { key: 'inject', color: 'var(--color-purple-500)' },
-  { key: 'skill', color: 'var(--color-orange-500)' },
-  { key: 'assistant', color: 'var(--color-blue-500)' },
-  { key: 'tool', color: 'var(--color-teal-500)' },
-]
+] as const
+
+const MESSAGE_COLORS = {
+  user: 'var(--color-green-500)',
+  inject: 'var(--color-purple-500)',
+  skill: 'var(--color-orange-500)',
+  assistant: 'var(--color-blue-500)',
+  tool: 'var(--color-teal-500)',
+} satisfies Record<Category, string>
+
+const messageKeys = Object.keys(MESSAGE_COLORS) as Category[]
+
+export const CATS: { key: Category | 'system' | 'tools'; color: string }[] = [...HEADER_CATS, ...messageKeys.map(key => ({ key, color: MESSAGE_COLORS[key] }))]
 
 export const CAT_COLOR = Object.fromEntries(CATS.map(c => [c.key, c.color])) as Record<Category | 'system' | 'tools', string>
 
-export const MESSAGE_CATS: readonly (Category | 'system' | 'tools')[] = ['user', 'inject', 'skill', 'assistant', 'tool']
+export const MESSAGE_CATS: readonly (Category | 'system' | 'tools')[] = messageKeys
 
 export function partsOf(breakdown: Snapshot['current'] | RequestRecord): PartsPart[] {
   return CATS.map(c => ({ key: c.key, color: c.color, value: breakdown[c.key] || 0 }))
 }
 
-export function officialParts(current: Snapshot['current'], breakdown: ContextBreakdown | null): PartsPart[] {
-  const foldSurface = current.user + current.inject + current.skill + current.assistant + current.tool
-  let system = breakdown?.systemTokens ?? current.system
-  let messages = breakdown?.messageTokens ?? foldSurface
-  if (breakdown?.messageTokens !== undefined && current.system > system) {
-    messages = Math.max(0, messages - (current.system - system))
-    system = current.system
-  }
-  const tools = breakdown?.toolsTokens ?? current.tools
-  const shares: Record<string, number> = { system, tools }
-  if (foldSurface > 0) {
-    let assigned = 0
-    let largest: Category = 'user'
-    for (const cat of MESSAGE_CATS) {
-      const count = Math.round(messages * (current[cat as Category] / foldSurface))
-      shares[cat] = count
-      assigned += count
-      if (current[cat as Category] > current[largest]) largest = cat as Category
+function scaleShares(parts: PartsPart[], start: number, total: number, target: number, fractionFirst: boolean): void {
+  if (total <= 0 || total === target) return
+  const scale = target / total
+  let largest = start
+  let largestWeight = -1
+  let remainder = target
+  for (let i = start; i < parts.length; i++) {
+    const part = parts[i]
+    if (part.value > largestWeight) {
+      largest = i
+      largestWeight = part.value
     }
-    shares[largest] = Math.max(0, shares[largest] + messages - assigned)
-  } else for (const cat of MESSAGE_CATS) shares[cat] = 0
-  return CATS.map(c => ({ key: c.key, color: c.color, value: shares[c.key] ?? 0 }))
+    part.value = Math.round(fractionFirst ? target * (part.value / total) : part.value * scale)
+    remainder -= part.value
+  }
+  const first = parts[largest]
+  first.value += remainder
+  if (first.value < 0) {
+    let excess = -first.value
+    first.value = 0
+    for (let i = start; i < parts.length && excess > 0; i++) {
+      const take = Math.min(excess, parts[i].value)
+      parts[i].value -= take
+      excess -= take
+    }
+  }
+}
+
+export function officialParts(current: Snapshot['current'], breakdown: ContextBreakdown | null): PartsPart[]
+// Keep the typed call contract while tolerating fields absent in older host payloads.
+export function officialParts(current: Snapshot['current'], breakdown: Partial<ContextBreakdown> | null): PartsPart[] {
+  const parts = partsOf(current)
+  if (breakdown === null) return parts
+  const [system, tools] = parts
+  system.value = breakdown.systemTokens ?? current.system
+  tools.value = breakdown.toolsTokens ?? current.tools
+  if (breakdown.messageTokens !== undefined) {
+    const moved = Math.max(0, current.system - system.value)
+    system.value += moved
+    let total = 0
+    for (let i = HEADER_CATS.length; i < parts.length; i++) total += parts[i].value
+    scaleShares(parts, HEADER_CATS.length, total, Math.max(0, breakdown.messageTokens - moved), true)
+  }
+  return parts
 }
 
 export function anchoredParts(parts: PartsPart[], target: number | null): PartsPart[] {
@@ -56,10 +85,11 @@ export function anchoredParts(parts: PartsPart[], target: number | null): PartsP
   if (target === null || target <= 0) return sourced
   let total = 0
   for (const p of sourced) total += p.raw
-  if (total <= 0) return sourced
-  if (total === target) return sourced.map(p => ({ ...p, value: p.raw }))
-  const scale = target / total
-  return sourced.map(p => ({ ...p, value: Math.round(p.raw * scale) }))
+  if (total > 0) {
+    for (const p of sourced) p.value = p.raw
+    scaleShares(sourced, 0, total, target, false)
+  }
+  return sourced
 }
 
 const THINKING_COLOR = 'var(--color-violet-500)'
