@@ -275,7 +275,7 @@ export function useFleetFileActivity(targets: readonly FleetFileTarget[], option
   const held = useRef(new Map<string, { stamp: number; release: () => void }>())
   const targetsRef = useRef(targets)
   targetsRef.current = targets
-  const key = targets.map(target => `${target.id}@${target.updatedAt}`).join('\n')
+  const key = useMemo(() => JSON.stringify(targets.map(target => [target.id, target.updatedAt])), [targets])
   useEffect(() => {
     if (!enabled) {
       for (const active of held.current.values()) active.release()
@@ -314,12 +314,11 @@ export function useFleetFileActivity(targets: readonly FleetFileTarget[], option
   let loaded = 0
   let signature = ''
   for (let index = 0; index < rows.length; index++) {
-    const target = targets[index]
     const entry = rows[index]
     if (entry === undefined || entry.phase === 'idle' || entry.phase === 'loading') pending = true
     if (entry?.phase === 'failed') failed += 1
     if (entry?.phase === 'ready') loaded += 1
-    signature += `${target.id}@${target.updatedAt}:${entry === undefined ? '-' : `${entry.stamp}:${entry.version}`}|`
+    signature += `${entry === undefined ? '-' : `${entry.stamp}:${entry.version}`}|`
   }
   const activity = useMemo(() => {
     const sources: FleetFileActivitySource[] = []
@@ -329,6 +328,6 @@ export function useFleetFileActivity(targets: readonly FleetFileTarget[], option
       sources.push({ id: entry.id, ops: entry.ops })
     }
     return aggregateFleetFileActivity(sources)
-  }, [signature])
+  }, [key, signature])
   return { activity, pending, failed, loaded, total: enabled ? targets.length : 0, retry }
 }

@@ -216,6 +216,29 @@ function targetsOf(...entries: [string, number][]): { id: string; updatedAt: num
 }
 
 describe('useFleetSeries', () => {
+  test('a composite-looking ID cannot alias two fleet-series targets', async () => {
+    const read = vi.fn(() => Promise.resolve(factsReply([{ time: 1, total: 2 }])))
+    vi.stubGlobal('fetch', read)
+    let latest: FleetSeriesState | null = null
+    function Probe(props: { targets: { id: string; updatedAt: number }[] }): null {
+      latest = useFleetSeries(props.targets, true)
+      return null
+    }
+    const m = await mount(h(Probe, { targets: [{ id: 'a@1@@\u0001b', updatedAt: 2 }] }))
+    await until(() => latest?.series.size === 1, 'initial target never landed')
+    await m.update(
+      h(Probe, {
+        targets: [
+          { id: 'a', updatedAt: 1 },
+          { id: 'b', updatedAt: 2 },
+        ],
+      }),
+    )
+    await until(() => latest?.series.has('a') === true && latest.series.has('b'), 'new targets never landed')
+    assert.equal(read.mock.calls.length, 3)
+    await m.unmount()
+  })
+
   test('inactive and empty target sets stay empty without a request', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

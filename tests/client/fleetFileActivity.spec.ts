@@ -94,6 +94,22 @@ async function probeOf(initialTargets: FleetFileTarget[], initialEnabled?: boole
 }
 
 describe('useFleetFileActivity', () => {
+  test('opaque target IDs cannot mask a switch to two distinct file-activity sessions', async () => {
+    const calls = stubRoutes({ facts: () => factsBody(1, []) })
+    const probe = await probeOf([{ id: 'a@1\nb', updatedAt: 2 }])
+    await until(() => probe.box.current?.loaded === 1, 'initial target never landed')
+    await probe.set([
+      { id: 'a', updatedAt: 1 },
+      { id: 'b', updatedAt: 2 },
+    ])
+    await until(() => probe.box.current?.loaded === 2, 'new targets never landed')
+    assert.deepEqual(
+      factsCalls(calls).map(call => call.body.sessionId),
+      ['a@1\nb', 'a', 'b'],
+    )
+    await probe.mounted.unmount()
+  })
+
   test('fetches only the scoped agents and paints progressively', async () => {
     const a = deferred<unknown>()
     const b = deferred<unknown>()

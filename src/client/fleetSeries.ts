@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { HistoryPage, HistoryRow, RequestRecord, TimingSpan } from '../shared/types'
 import { FACTS_ROUTE } from './apiRoutes'
 import { makeFactsFetchers } from './detailFetcher'
@@ -119,11 +119,11 @@ async function fetchFleetIncrement(targets: readonly FleetSeriesTarget[], signal
 }
 
 function fleetTargetSignature(targets: readonly FleetSeriesTarget[]): string {
-  return targets.map(target => `${target.id}@${String(target.updatedAt)}@${String(target.requests ?? '')}@${String(target.detailRev ?? '')}`).join('\u0001')
+  return JSON.stringify(targets.map(target => [target.id, target.updatedAt, target.requests, target.detailRev]))
 }
 
 function fleetTargetIds(targets: readonly FleetSeriesTarget[]): string {
-  return [...new Set(targets.map(target => target.id))].sort().join('\u0001')
+  return JSON.stringify([...new Set(targets.map(target => target.id))].sort())
 }
 
 function useFleetRead<T>(
@@ -136,7 +136,8 @@ function useFleetRead<T>(
   const retry = useCallback(() => {
     setRetryVersion(value => value + 1)
   }, [])
-  const signature = fleetTargetSignature(targets)
+  const signature = useMemo(() => fleetTargetSignature(targets), [targets])
+  const ids = useMemo(() => fleetTargetIds(targets), [targets])
   useEffect(() => {
     if (!enabled || targets.length === 0) {
       setState({ value: null, failed: false, targetIds: '' })
@@ -144,7 +145,6 @@ function useFleetRead<T>(
     }
     const controller = new AbortController()
     let active = true
-    const ids = fleetTargetIds(targets)
     setState(prev => (prev.value !== null && prev.targetIds === ids ? { ...prev, failed: false } : { value: null, failed: false, targetIds: ids }))
     void load(targets, controller.signal).then(
       value => {
@@ -160,8 +160,8 @@ function useFleetRead<T>(
       active = false
       controller.abort()
     }
-  }, [enabled, load, retryVersion, signature])
-  const current = enabled && state.targetIds === fleetTargetIds(targets)
+  }, [enabled, load, retryVersion, signature, ids])
+  const current = enabled && state.targetIds === ids
   const value = current ? state.value : null
   const failed = current && state.failed
   return { value, pending: enabled && targets.length > 0 && value === null && !failed, failed, retry }

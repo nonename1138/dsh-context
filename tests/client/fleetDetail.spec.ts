@@ -231,6 +231,31 @@ describe('fleetDetail', () => {
       cache.clear()
     })
 
+    test('opaque batch IDs, root and cancellation owner are part of in-flight identity', async () => {
+      const bodies = stubRoute(() => ({ ok: true, value: { rows: {}, total: 0 } }))
+      const cache = new FleetDetailCache()
+      const a = new AbortController().signal
+      const b = new AbortController().signal
+      const original = cache.fetchBatch(['x,y'], 'preview', 'root', a)
+      assert.equal(cache.fetchBatch(['x,y'], 'preview', 'root', a), original)
+      const distinct = [
+        original,
+        cache.fetchBatch(['x', 'y'], 'preview', 'root', a),
+        cache.fetchBatch(['x,y'], 'preview', 'other', a),
+        cache.fetchBatch(['x,y'], 'preview', 'root', b),
+        cache.fetchBatch(['x,y'], 'history', 'root', a),
+      ]
+      await Promise.all(distinct)
+      assert.equal(new Set(distinct).size, distinct.length)
+      assert.equal(bodies.length, distinct.length)
+      stubRoute(() => ({ ok: true, value: null }))
+      const summary = cache.fetchSummary('root', a)
+      const other = cache.fetchSummary('root', b)
+      assert.equal(cache.fetchSummary('root', a), summary)
+      assert.notEqual(summary, other)
+      await Promise.all([summary, other])
+    })
+
     test('batch and summary reads share their in-flight promise and surface transport failures', async () => {
       let reads = 0
       const release: Array<() => void> = []

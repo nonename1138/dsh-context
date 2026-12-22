@@ -62,7 +62,7 @@ export function makeFleetView(ctx: ClientCtx, kit: ViewKit, heads: AgentHeads, s
       [forest, team],
     )
     const increment = useFleetIncrement(seriesTargets, data !== null)
-    const detailStamp = detailNodes.map(node => `${node.id}@${node.updatedAt}`).join(',')
+    const detailStamp = useMemo(() => JSON.stringify(detailNodes.map(node => [node.id, node.updatedAt])), [detailNodes])
     const rootNode = forest !== null ? forest.nodes[0] : undefined
     const rootId = rootNode?.id ?? sessionId ?? ''
     const rootStamp = rootNode?.updatedAt ?? 0
@@ -71,11 +71,10 @@ export function makeFleetView(ctx: ClientCtx, kit: ViewKit, heads: AgentHeads, s
       if (focusMember !== null) ids.add(focusMember)
       return ids
     }, [focusMember])
-    const priorityStamp = [...priority].join(',')
     useEffect(() => {
       if (rootId === '') return
       details.requestFamily({ rootId, rootStamp, entries: detailNodes, priority })
-    }, [detailStamp, priorityStamp, rootId, rootStamp])
+    }, [detailStamp, priority, rootId, rootStamp])
     const landedDetails = useMemo(() => {
       const map = new Map<string, FleetDetail>()
       for (const node of detailNodes) {

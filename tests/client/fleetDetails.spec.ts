@@ -5,11 +5,42 @@ import { describe, test, vi } from 'vitest'
 import { FleetDetailCache, type FleetBatch } from '../../src/client/fleetDetail'
 import { agentPromptOf, agentReplyOf, mergedDetailOf, type FleetDetailState } from '../../src/client/fleetModel'
 import { invalidate } from '../../src/client/invalidation'
-import type { FleetDetail } from '../../src/shared/types'
+import type { FleetDetail, FleetSummary } from '../../src/shared/types'
 import { advance, batchOf, detailWith, eventually, familyOf, familyRequest, probeDetails, rootSummary } from './fleetDetailsHarness'
 import { flush, mount, until } from './helpers/kit'
 
 describe('useFleetDetails — progressive family loading', () => {
+  test('an old root detail fallback cannot land after a different root has replaced it', async () => {
+    const cache = new FleetDetailCache()
+    vi.spyOn(cache, 'fetchSummary')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(rootSummary({ rootId: 'next' }))
+    let finish!: (detail: FleetDetail) => void
+    const fallback = vi.spyOn(cache, 'fetch').mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve
+        }),
+    )
+    const { box, Probe } = probeDetails(cache)
+    const m = await mount(h(Probe))
+    await act(async () => {
+      box.current?.requestFamily({ rootId: 'old', rootStamp: 9, entries: [] })
+    })
+    assert.deepEqual(fallback.mock.calls, [['old', 9]])
+    await act(async () => {
+      box.current?.requestFamily({ rootId: 'next', rootStamp: 1, entries: [] })
+    })
+    assert.equal(box.current?.summary?.rootId, 'next')
+    await act(async () => {
+      finish(detailWith({ messagesTotal: 99 }))
+    })
+    assert.equal(box.current?.facts.has('old'), false)
+    assert.equal(box.current?.landed.has('old'), false)
+    assert.equal(box.current?.summary?.rootId, 'next')
+    await m.unmount()
+  })
+
   test('loads the summary root, then batches in updatedAt order, automatically continuing with exact totals', async () => {
     const cache = new FleetDetailCache()
     const summary = rootSummary()
@@ -129,6 +160,107 @@ describe('useFleetDetails — progressive family loading', () => {
     assert.equal(box.current?.family.loaded, 4, 'the retried member never landed')
     assert.equal(attempts.get('n1'), 3)
     assert.ok(batches.length >= 3)
+    await m.unmount()
+  })
+
+  test('a repeated family request retains backoff and terminal state for opaque IDs', async () => {
+    const id = 'kid:not-a-number@x'
+    const cache = new FleetDetailCache()
+    vi.spyOn(cache, 'fetchSummary').mockResolvedValue(rootSummary())
+    const reads = vi.spyOn(cache, 'fetchBatch').mockResolvedValue(batchOf({}, [id]))
+    const { box, Probe } = probeDetails(cache)
+    const m = await mount(h(Probe))
+    vi.useFakeTimers()
+    const request = (stamp: number): void => {
+      act(() => {
+        box.current?.requestFamily(familyRequest([{ id, updatedAt: stamp }]))
+      })
+    }
+    request(1)
+    await advance(5)
+    assert.equal(reads.mock.calls.length, 1)
+    request(1)
+    await advance(10)
+    assert.equal(reads.mock.calls.length, 1, 're-observation is not a retry')
+    await advance(1500)
+    request(1)
+    await advance(25)
+    assert.equal(reads.mock.calls.length, 3)
+    assert.equal(box.current?.family.failed, 1)
+    request(2)
+    await advance(1500)
+    assert.equal(reads.mock.calls.length, 6, 'a new revision gets a new budget')
+    await m.unmount()
+  })
+
+  test('an old full read cannot populate a new scope that has the same ID and revision', async () => {
+    const cache = new FleetDetailCache()
+    const completions: Array<(detail: FleetDetail) => void> = []
+    vi.spyOn(cache, 'fetch').mockImplementation(
+      () =>
+        new Promise(resolve => {
+          completions.push(resolve)
+        }),
+    )
+    const options = { scopeKey: 'one' }
+    const { box, Probe } = probeDetails(cache, options)
+    const m = await mount(h(Probe))
+    act(() => {
+      box.current?.requestFull('same')
+    })
+    options.scopeKey = 'two'
+    await m.update(h(Probe))
+    act(() => {
+      box.current?.requestFull('same')
+    })
+    assert.equal(completions.length, 2)
+    await act(async () => {
+      completions[0](detailWith({ initialPrompt: 'old scope' }))
+    })
+    assert.equal(box.current?.fullPending.has('same'), true)
+    assert.equal(box.current?.fullLanded.has('same'), false)
+    await act(async () => {
+      completions[1](detailWith({ initialPrompt: 'new scope' }))
+    })
+    assert.equal(box.current?.fullLanded.get('same')?.initialPrompt, 'new scope')
+    await m.unmount()
+  })
+
+  test('a new scope can immediately start a batch while the previous aborted read is settling', async () => {
+    const cache = new FleetDetailCache()
+    vi.spyOn(cache, 'fetchSummary').mockResolvedValue(rootSummary())
+    const completions: Array<(batch: FleetBatch) => void> = []
+    vi.spyOn(cache, 'fetchBatch').mockImplementation(
+      () =>
+        new Promise(resolve => {
+          completions.push(resolve)
+        }),
+    )
+    const options = { scopeKey: 'one' }
+    const { box, Probe } = probeDetails(cache, options)
+    const m = await mount(h(Probe))
+    vi.useFakeTimers()
+    const request = (): void => {
+      act(() => {
+        box.current?.requestFamily(familyRequest(familyOf(1)))
+      })
+    }
+    request()
+    await advance(5)
+    options.scopeKey = 'two'
+    await m.update(h(Probe))
+    request()
+    await advance(5)
+    assert.equal(completions.length, 2)
+    const detail = detailWith()
+    await act(async () => {
+      completions[0](batchOf({ n0: detail }))
+    })
+    assert.equal(box.current?.landed.has('n0'), false)
+    await act(async () => {
+      completions[1](batchOf({ n0: detail }))
+    })
+    assert.equal(box.current?.family.loaded, 2)
     await m.unmount()
   })
 
@@ -524,6 +656,38 @@ describe('useFleetDetails — in-flight scope and family changes', () => {
 })
 
 describe('useFleetDetails — summary refresh pacing', () => {
+  test('learning the true root replaces an older summary even if the new timestamp is lower', async () => {
+    const cache = new FleetDetailCache()
+    const completions = new Map<string, (summary: FleetSummary) => void>()
+    vi.spyOn(cache, 'fetchSummary').mockImplementation(
+      id =>
+        new Promise(resolve => {
+          completions.set(id, resolve)
+        }),
+    )
+    const { box, Probe } = probeDetails(cache)
+    const m = await mount(h(Probe))
+    vi.useFakeTimers()
+    const request = (id: string, stamp: number): void => {
+      act(() => {
+        box.current?.requestFamily({ rootId: id, rootStamp: stamp, entries: [{ id, updatedAt: stamp }] })
+      })
+    }
+    request('child', 10)
+    request('actual-parent', 1)
+    await advance(1000)
+    assert.ok(completions.has('actual-parent'))
+    await act(async () => {
+      completions.get('actual-parent')?.(rootSummary({ rootId: 'actual-parent' }))
+    })
+    await act(async () => {
+      completions.get('child')?.(rootSummary({ rootId: 'child' }))
+    })
+    assert.equal(box.current?.summary?.rootId, 'actual-parent')
+    assert.equal(box.current?.facts.has('child'), false)
+    await m.unmount()
+  })
+
   test('a family refresh debounces the summary re-read and a scope switch cancels it', async () => {
     const cache = new FleetDetailCache()
     const summary = vi.spyOn(cache, 'fetchSummary').mockResolvedValue(rootSummary())

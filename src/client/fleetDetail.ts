@@ -214,19 +214,27 @@ export function makeFleetBatchFetcher(ids: readonly string[], mode: 'preview' | 
 
 export class FleetDetailCache {
   private readonly inflight = new Map<string, Promise<unknown>>()
+  private scoped = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>()
 
   clear(): void {
     this.inflight.clear()
+    this.scoped = new WeakMap()
   }
 
-  private track<T>(key: string, fetcher: (() => Promise<T | null>) | undefined): Promise<T | null> {
-    const known = this.inflight.get(key) as Promise<T | null> | undefined
+  private track<T>(key: string, fetcher: (() => Promise<T | null>) | undefined, signal?: AbortSignal): Promise<T | null> {
+    let scope = this.inflight
+    if (signal !== undefined) {
+      const knownScope = this.scoped.get(signal)
+      scope = knownScope ?? new Map<string, Promise<unknown>>()
+      if (knownScope === undefined) this.scoped.set(signal, scope)
+    }
+    const known = scope.get(key) as Promise<T | null> | undefined
     if (known !== undefined) return known
     const pending: Promise<T | null> = fetcher !== undefined ? fetcher() : Promise.resolve(null)
-    this.inflight.set(key, pending)
+    scope.set(key, pending)
     void pending
       .finally(() => {
-        if (this.inflight.get(key) === pending) this.inflight.delete(key)
+        if (scope.get(key) === pending) scope.delete(key)
       })
       .catch(() => {})
     return pending
@@ -241,11 +249,11 @@ export class FleetDetailCache {
   }
 
   fetchSummary(sessionId: string, signal?: AbortSignal): Promise<FleetSummary | null> {
-    return this.track(`summary:${sessionId}`, makeFleetSummaryFetcher(sessionId, signal))
+    return this.track(`summary:${sessionId}`, makeFleetSummaryFetcher(sessionId, signal), signal)
   }
 
   fetchBatch(ids: readonly string[], mode: 'preview' | 'history', rootId?: string, signal?: AbortSignal): Promise<FleetBatch | null> {
-    return this.track(`batch:${mode}:${ids.join(',')}`, makeFleetBatchFetcher(ids, mode, rootId, signal))
+    return this.track(JSON.stringify([mode, rootId, ids]), makeFleetBatchFetcher(ids, mode, rootId, signal), signal)
   }
 }
 
