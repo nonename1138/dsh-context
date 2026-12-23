@@ -242,6 +242,63 @@ describe('historyPage', () => {
       ctx.dispose()
     })
 
+    test('events handles content and headers when page is absent, without losing its receiver or signal', async () => {
+      const seen: unknown[] = []
+      const session = {
+        events(request: unknown, signal: AbortSignal) {
+          assert.equal(this, session)
+          assert.equal(signal.aborted, false)
+          seen.push(request)
+          return Promise.resolve({
+            ok: true,
+            value: {
+              cursor: 7,
+              records: [row('user/message', 6, { content: [{ type: 'text', text: 'body' }] }), row('system/message', 7, { message: { content: [{ type: 'text', text: 'prompt' }] } })],
+            },
+          })
+        },
+      }
+      const ctx = armHistoryFaces({ session })
+      try {
+        const address = { kind: 'subagent', parentSessionId: 'parent', childSessionId: 'child', mode: 'continuable' } as const
+        assert.deepEqual((await makeContentFetcher(() => address)!(6))?.content, [{ type: 'text', text: 'body' }])
+        assert.deepEqual((await makeHeaderFetcher(() => address)!(7))?.system, 'prompt')
+        assert.deepEqual(seen, [
+          { address, throughSeq: 6, beforeSeq: 7 },
+          { address, throughSeq: 7, beforeSeq: 8 },
+        ])
+      } finally {
+        ctx.dispose()
+      }
+    })
+
+    test('a rejected events call does not read the legacy page or hide cancellation', async () => {
+      const controller = new AbortController()
+      controller.abort()
+      let calls = 0
+      let legacyReads = 0
+      const ctx = armHistoryFaces({
+        session: {
+          async events(_request: unknown, signal: AbortSignal) {
+            calls++
+            assert.equal(signal, controller.signal)
+            signal.throwIfAborted()
+          },
+          get page(): never {
+            legacyReads++
+            throw new Error('legacy page was read')
+          },
+        },
+      })
+      try {
+        await assert.rejects(historyFace()!({ address: { kind: 'session', sessionId: 's' }, throughSeq: 9 }, controller.signal), { name: 'AbortError' })
+        assert.equal(calls, 1)
+        assert.equal(legacyReads, 0)
+      } finally {
+        ctx.dispose()
+      }
+    })
+
     test('a hostile or shapeless declared face leaves the slot unset (issue #42)', () => {
       const remotes = [
         {

@@ -968,6 +968,7 @@ describe('attribution', () => {
       const local = path.normalize(fileURLToPath(new URL('./fixtures/local-plugin/index.js', import.meta.url)))
       assert.equal(callerPackageFrom(undefined), undefined)
       assert.equal(callerPackageFrom('no frames here'), undefined)
+      assert.equal(callerPackageFrom('Error\n    at invalid (file:///invalid%2Fpath.js:1:2)'), undefined)
       assert.equal(callerPackageFrom(`Error\n  note\n  at ${local}:1:2`), 'local-plugin')
       assert.equal(callerPackageFrom('Error\n    at x (file:///D:/no-position.js)\n    at y (file:///D:/has-position.js:1:2)'), undefined)
       assert.equal(callerPackageFrom(`Error\n    at ${local}:1:2\n    at ${specFile}:3:4`), 'local-plugin')

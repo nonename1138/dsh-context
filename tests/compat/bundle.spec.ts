@@ -8,7 +8,7 @@ import ReactDOM from 'react-dom'
 import * as jsxRuntime from 'react/jsx-runtime'
 import semver from 'semver'
 import { beforeAll, describe, test } from 'vitest'
-import { BASELINE_DSH_VERSION, meetsBaseline } from '../../src/shared/version'
+import { BASELINE_DSH_VERSION, isNewerRelease, meetsBaseline } from '../../src/shared/version'
 import { BASELINES } from '../baselines'
 import * as staging from './staging'
 
@@ -204,6 +204,7 @@ describe('manifest', () => {
   const read = (path: string): string => readFileSync(new URL(path, REPO), 'utf8')
 
   interface Manifest {
+    version: string
     engines: { dsh: string }
     peerDependencies: Record<string, string>
     devDependencies: Record<string, string>
@@ -221,7 +222,7 @@ describe('manifest', () => {
 
   describe('supported-set lockstep', () => {
     test('dshReleases, baselines and the CI tag fetches name the same staged releases', () => {
-      assert.deepEqual(manifest.dsh.compatibility.dshReleases, Object.fromEntries(versions.map(version => [`${version}+`, 'compatible'])))
+      assert.deepEqual(manifest.dsh.compatibility.dshReleases, { ...Object.fromEntries(versions.map(version => [`${version}+`, 'compatible'])), '0.4.0-alpha.1': 'compatible' })
       for (const artifact of ['.github/workflows/pr-checks.yml', '.github/workflows/release.yml']) {
         const tags = [...read(artifact).matchAll(/refs\/tags\/(dsh-v[0-9a-z.-]+)/gi)].map(match => match[1])
         assert.deepEqual([...new Set(tags)].sort(), BASELINES.map(baseline => baseline.tag).sort(), artifact)
@@ -234,6 +235,18 @@ describe('manifest', () => {
         for (const version of [...versions, ...finals, '0.2.2-alpha.3', '0.3.0-alpha.1']) assert.ok(satisfies(version, range), `${version} inside ${range}`)
         for (const refused of ['0.1.7', '0.1.7-rc.2', '0.2.0-rc.1']) assert.equal(satisfies(refused, range), false, `${refused} outside ${range}`)
       }
+    })
+
+    test('the separately staged exact alpha admits the standard prerelease resolver without implying later alphas', () => {
+      assert.ok(semver.gt(manifest.version, '0.99.0'))
+      assert.ok(isNewerRelease('0.99.1', manifest.version))
+      const ranges = [manifest.engines.dsh, manifest.peerDependencies['@deepseek-ai/dsh-client-ui-primitives'], manifest.peerDependencies['@deepseek-ai/dsh-session']]
+      for (const range of ranges) {
+        assert.ok(semver.satisfies('0.4.0-alpha.1', range))
+        assert.equal(semver.satisfies('0.4.0-alpha.2', range), false)
+      }
+      assert.ok(semver.satisfies('4.2.2-alpha.3', manifest.peerDependencies['@deepseek-ai/cordis']))
+      assert.ok(semver.satisfies('3.20.2-alpha.3', manifest.peerDependencies['@deepseek-ai/schemastery']))
     })
 
     test('the React peer admits each supported shell major', () => {

@@ -111,7 +111,8 @@ export function pageNodesOf(entries: readonly unknown[]): Map<number, Conversati
 function readPageOf(face: unknown): SessionPageFace['page'] | undefined {
   if (face === null || typeof face !== 'object') return undefined
   try {
-    const fn = (face as Record<string, unknown>).page
+    const remote = face as Record<string, unknown>
+    const fn = remote.events ?? remote.page
     return typeof fn === 'function' ? (fn as SessionPageFace['page']).bind(face) : undefined
   } catch {
     return undefined
